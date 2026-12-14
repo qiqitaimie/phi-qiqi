@@ -284,7 +284,7 @@ const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').match
 
 /* ---------- 画布 ---------- */
 let W = 0, H = 0, DPR = 1;
-const APP_VERSION = 'v1.4.8';
+const APP_VERSION = 'v1.4.9';
 const WORLD = { w: 3200, h: 2200 };
 const arena = { x:0, y:0, w: WORLD.w, h: WORLD.h };
 const cam = { cx:0, cy:0, z:1, ready:false };
@@ -1992,8 +1992,8 @@ function sumOrbitMinions(n){
 /* 光束角度清单：十八边形 6 束时，前 4 束固定，后 2 束（对向）继续旋转 */
 function beamAngles(b){
   const n = b.beamN || 4, out = [];
-  if (b.kind === 'd18' && n === 6){
-    /* 4 束固定（60/120/240/300 度），一对对角射线同步旋转 */
+  if (b.kind === 'd18' && n === 6 && b.hidden){
+    /* 觉醒专属：4 束固定（60/120/240/300 度）+ 一对对角射线同步旋转 */
     out.push(b.laserA + TAU/6, b.laserA + 2*TAU/6, b.laserA + 4*TAU/6, b.laserA + 5*TAU/6);
     const ra = b.rotBeamA || 0;
     out.push(ra, ra + Math.PI);
@@ -2722,7 +2722,13 @@ function updateBoss2(dt){
     if (b.timer <= 0){
       const r = Math.random();
       if (r < 0.24){ b.mode = 'ring'; b.timer = 0.55; b.burstDone = false; }
-      else if (r < 0.48){ b.mode = 'crossWarn'; b.timer = 0.75; b.laserA = Math.atan2(dy, dx); b.spin = Math.random() < 0.5 ? 1 : -1; }
+      else if (r < 0.48){
+        b.mode = 'crossWarn'; b.timer = 0.75; b.laserA = Math.atan2(dy, dx);
+        b.spin = Math.random() < 0.5 ? 1 : -1;
+        /* 只有觉醒形态有两条对角旋转束；第二形态与第一形态只有固定束 */
+        b.beamN = b.hidden ? 6 : 4;
+        b.rotBeamA = b.laserA + Math.PI/4;
+      }
       else if (r < 0.62){ b.mode = 'homing'; b.timer = 0.6; b.burstDone = false; }
       else if (r < 0.76){ b.mode = 'summon'; b.timer = 0.5; b.burstDone = false; }
       else if (r < 0.90){ b.mode = 'cover'; b.timer = 0.5; b.burstDone = false; }
@@ -2757,20 +2763,20 @@ function updateBoss2(dt){
     }
     if (b.timer <= 0){ b.mode = 'fight'; b.timer = p2 ? 0.8 : 1.4; }
   } else if (b.mode === 'crossWarn'){
-    /* 十字审判：四向红色预警 */
+    /* 十字审判：四向红色预警（觉醒时一边预警一边把旋转束也画出来，保证和实际激光角度一致） */
     b.timer -= dt;
     b.laserA += (b.spin || 1) * 0.5 * dt;
+    if (b.beamN === 6) b.rotBeamA = (b.rotBeamA || 0) + (b.spin || 1) * 0.45 * dt;
     if (Math.random() < 0.45) burst(b.x + rnd(-b.r, b.r), b.y + rnd(-b.r, b.r), 1, '#ff5a68', 120, 0.3, 3);
     if (b.timer <= 0){
-      b.mode = 'crossFire'; b.timer = p2 ? 1.1 : 0.8; b.laserHitT = 0; b.beamN = p2 ? 6 : 4;
-      b.rotBeamA = b.laserA;
+      b.mode = 'crossFire'; b.timer = p2 ? 1.1 : 0.8; b.laserHitT = 0;
       G.shake = Math.max(G.shake, 12);
       sfx.kill();
     }
   } else if (b.mode === 'crossFire'){
     b.timer -= dt;
-    /* 4 束固定；仅 2 条对向旋转束继续缓慢转动 */
-    b.rotBeamA += (b.spin || 1) * 0.45 * dt;
+    /* 只有觉醒的 6 束里那一对对角束继续旋转 */
+    if ((b.beamN || 4) === 6 && b.hidden) b.rotBeamA += (b.spin || 1) * 0.45 * dt;
     b.laserHitT -= dt;
     if (b.laserHitT <= 0){
       b.laserHitT = p2 ? 0.14 : 0.22;
